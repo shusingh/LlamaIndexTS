@@ -651,6 +651,14 @@ export class Anthropic extends ToolCallLLM<
         continue;
       }
 
+      if (part.type === "message_delta" && part.usage) {
+        yield {
+          raw: part,
+          delta: "",
+        };
+        continue;
+      }
+
       if (!textContent && !thinking && !thinkingSignature) continue;
 
       yield {

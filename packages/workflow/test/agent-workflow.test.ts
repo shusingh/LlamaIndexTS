@@ -209,6 +209,43 @@ describe("AgentWorkflow", () => {
     expect(stopAgentEvent.include(result)).toBe(true);
     expect(result.data.result).toBe("Final response");
   });
+
+  test("run method exposes the final raw LLM chunk", async () => {
+    const usageChunk = {
+      id: "chatcmpl-test",
+      usage: {
+        prompt_tokens: 3,
+        completion_tokens: 2,
+        total_tokens: 5,
+      },
+    };
+    const mockLLM = new MockLLM();
+    mockLLM.supportToolCall = true;
+    mockLLM.chat = vi.fn().mockResolvedValue({
+      async *[Symbol.asyncIterator]() {
+        yield {
+          delta: "Final response",
+          raw: { id: "chatcmpl-test" },
+        };
+        yield {
+          delta: "",
+          raw: usageChunk,
+        };
+      },
+    });
+
+    const workflow = AgentWorkflow.fromTools({
+      tools: [],
+      llm: mockLLM,
+      verbose: false,
+    });
+
+    const result = await workflow.run("Hello");
+
+    expect(stopAgentEvent.include(result)).toBe(true);
+    expect(result.data.result).toBe("Final response");
+    expect(result.data.raw).toEqual(usageChunk);
+  });
 });
 
 describe("agent", () => {

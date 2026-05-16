@@ -1,7 +1,7 @@
 import type { MessageParam } from "@anthropic-ai/sdk/resources/messages";
-import type { ChatMessage } from "@llamaindex/core/llms";
+import type { ChatMessage, ChatResponseChunk } from "@llamaindex/core/llms";
 import { setEnvs } from "@llamaindex/env";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { Anthropic } from "../src/index";
 
 beforeAll(() => {
@@ -498,5 +498,53 @@ describe("Message Formatting", () => {
         expectedOutput,
       );
     });
+  });
+});
+
+describe("Streaming", () => {
+  test("Anthropic yields usage-only message_delta chunks", async () => {
+    const usagePart = {
+      type: "message_delta",
+      delta: {
+        stop_reason: "end_turn",
+        stop_sequence: null,
+      },
+      usage: {
+        input_tokens: 8,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        output_tokens: 12,
+      },
+    };
+    const anthropic = new Anthropic({
+      session: {
+        anthropic: {
+          messages: {
+            create: vi.fn().mockResolvedValue({
+              async *[Symbol.asyncIterator]() {
+                yield usagePart;
+              },
+            }),
+          },
+        },
+      } as unknown as Anthropic["session"],
+    });
+
+    const response = await anthropic.chat({
+      messages: [{ role: "user", content: "Hello" }],
+      stream: true,
+    });
+    const chunks: ChatResponseChunk[] = [];
+
+    for await (const chunk of response) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks).toEqual([
+      {
+        raw: usagePart,
+        delta: "",
+      },
+    ]);
   });
 });
